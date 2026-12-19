@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#9bd2f4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Golden Field 3D — Tractor Farming</title>
+<link rel="stylesheet" href="./src/mobile-controls.css">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd2f4;color:#fff;font-family:system-ui,sans-serif}
+#game-canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+/* ---------- HUD ---------- */
+.hud-status{position:fixed;z-index:4;left:max(12px,3vw);top:100px;display:flex;flex-direction:row;align-items:stretch;gap:6px;pointer-events:none}
+.hud-speed{display:flex;align-items:baseline;gap:5px;background:#07131cd9;border:1px solid #ffffff33;border-radius:11px;padding:6px 11px;min-width:88px}
+.hud-speed b{font-size:23px;font-weight:800;letter-spacing:-.5px;line-height:1}
+.hud-speed span{font-size:10px;letter-spacing:.14em;opacity:.7;text-transform:uppercase}
+.hud-fuel{background:#07131cd9;border:1px solid #ffffff33;border-radius:11px;padding:6px 10px;min-width:92px;display:flex;flex-direction:column;justify-content:center}
+.hud-fuel>span{font-size:9px;letter-spacing:.16em;opacity:.66;display:block;margin-bottom:4px}
+.hud-bar{height:6px;border-radius:3px;background:#ffffff26;overflow:hidden}
+.hud-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#8ed36a,#f2d34a);transition:width .25s linear}
+.hud-bar i.is-low{background:linear-gradient(90deg,#f2694a,#f2b04a)}
+.hud-fuel em{font-style:normal;font-size:10px;opacity:.8;display:block;margin-top:4px}
+.hud-field{background:#07131cd9;border:1px solid #ffffff33;border-radius:11px;padding:6px 10px;min-width:92px;display:flex;flex-direction:column;justify-content:center}
+.hud-field>span{font-size:9px;letter-spacing:.16em;opacity:.66;display:block;margin-bottom:4px}
+.hud-field em{font-style:normal;font-size:10px;opacity:.8;display:block;margin-top:4px}
+.hud-load{background:#07131cd9;border:1px solid #ffffff33;border-radius:11px;padding:6px 10px;font-size:9px;letter-spacing:.1em;font-weight:800;opacity:.8;display:flex;align-items:center;white-space:nowrap}
+.hud-goal{position:fixed;z-index:4;left:max(12px,3vw);top:148px;display:flex;align-items:center;gap:8px;background:#07131ce6;border:1px solid #ffd32966;border-radius:10px;padding:6px 10px;font-size:10px;color:#fff;max-width:min(52vw,340px);box-shadow:0 4px 12px #0005}
+.hud-goal[hidden]{display:none}
+.hud-goal b{color:#ffd329;letter-spacing:.08em;font-size:9px;white-space:nowrap}
+.hud-goal span{font-weight:700;font-size:10px;line-height:1.2}
+.hud-goal em{font-style:normal;opacity:.75;font-size:9px;white-space:nowrap}
+.hud-goal.is-done{border-color:#7ee08a66}
+.hud-plow{background:#07131cd9;border:1px solid #ffffff33;border-radius:11px;padding:6px 10px;font-size:9px;letter-spacing:.12em;font-weight:800;opacity:.75;display:flex;align-items:center;text-align:center}
+.hud-plow.is-on{background:#f2c518;border-color:#ffe58a;color:#231a00;opacity:1}
+
+/* view label + compass */
+.view-label{position:fixed;z-index:4;left:50%;top:64px;transform:translateX(-50%);padding:5px 12px;border-radius:8px;background:#07131ccc;border:1px solid #ffffff3d;font-size:10px;letter-spacing:.16em;font-weight:700;pointer-events:none;opacity:0;transition:opacity .35s ease}
+.view-label.is-visible{opacity:1}
+.compass{position:fixed;z-index:4;left:50%;top:62px;transform:translateX(-50%);display:none;align-items:center;gap:7px;padding:5px 11px 5px 9px;border-radius:20px;background:#07131cd9;border:1px solid #ffffff3d;pointer-events:none}
+.compass.is-visible{display:flex}
+.compass i{display:block;font-style:normal;font-size:13px;line-height:1;color:#ffc55a;transform-origin:50% 50%}
+.compass span{font-size:11px;font-weight:700;letter-spacing:.04em}
+
+/* transient message */
+.action-button{position:fixed;z-index:7;left:50%;bottom:calc(66px + env(safe-area-inset-bottom));transform:translate(-50%,10px);padding:11px 18px;border-radius:12px;border:2px solid #ffe58a;background:linear-gradient(#f7c92e,#d99b12);color:#241a00;font-size:12.5px;font-weight:900;letter-spacing:.06em;box-shadow:0 6px 18px #0007;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+.action-button.is-visible{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.status-toast{position:fixed;z-index:6;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));transform:translate(-50%,10px);max-width:min(56vw,420px);text-align:center;padding:8px 13px;border-radius:11px;background:#07131ce6;border:1px solid #ffffff3d;font-size:11.5px;line-height:1.32;font-weight:600;opacity:0;transition:opacity .3s ease,transform .3s ease;pointer-events:none}
+.status-toast.is-visible{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- loading ---------- */
+.loading{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 38%,#2f5a2f,#14240f 78%);transition:opacity .6s ease}
+.loading.is-done{opacity:0;pointer-events:none}
+.loading h1{margin:0;font-size:clamp(20px,5vw,30px);letter-spacing:.14em;font-weight:800;color:#f6e7b4;text-shadow:0 3px 18px #000a}
+.loading p{margin:0;font-size:12px;letter-spacing:.06em;color:#dfe9d6cc}
+.loading .bar{width:min(58vw,260px);height:6px;border-radius:3px;background:#ffffff26;overflow:hidden}
+.loading .bar i{display:block;height:100%;width:8%;background:linear-gradient(90deg,#f2c518,#8ed36a);transition:width .4s ease}
+
+/* ---------- missions panel ---------- */
+.mission-open{position:fixed;z-index:5;left:max(12px,3vw);top:54px;border:1px solid #ffffff55;border-radius:10px;background:#0b1724;color:white;padding:10px 14px;font-weight:800}
+.mission-panel{position:fixed;z-index:20;inset:6% 5%;max-width:560px;margin:auto;max-height:88%;overflow:auto;background:#101d29;color:#fff;border:1px solid #647482;border-radius:18px;padding:18px;box-shadow:0 18px 60px #000b}
+.mission-panel[hidden]{display:none}
+.mission-head{display:flex;align-items:center;justify-content:space-between}
+.mission-head h2{margin:0}
+.mission-close,.mission-action{background:#203548;color:#fff;border:1px solid #607789;border-radius:9px;padding:10px 13px;font-weight:700}
+.mission-tabs{display:flex;gap:8px;margin:16px 0}
+.mission-tabs button{flex:1;padding:10px 5px;background:#172b3b;color:#fff;border:1px solid #52687a;border-radius:9px}
+.mission-tabs button.active{background:#b87820;border-color:#ffc55a}
+.mission-card{padding:14px;margin:10px 0;background:#172632;border:1px solid #405362;border-radius:12px}
+.mission-card h3{margin:0 0 6px}
+.mission-card p{margin:6px 0;color:#cbd6df}
+.mission-reward{font-weight:800;color:#ffd36d}
+.mission-message{min-height:20px;color:#a6e6b4}
+.mission-progress{font-weight:700;color:#9fd8ff}
+
+/* ---------- photo mode ---------- */
+.photo-bar{position:fixed;inset:0;z-index:14;display:none;pointer-events:none;font-family:system-ui,sans-serif}
+body.photo-mode .photo-bar{display:block}
+body.photo-mode .mobile-controls,body.photo-mode .hud-status,body.photo-mode .hud-goal,
+body.photo-mode #mission-open,body.photo-mode .compass,body.photo-mode .view-label,
+body.photo-mode #action-button,body.photo-mode #status-toast{display:none!important}
+.photo-btn{pointer-events:auto;border:1px solid #ffffff70;background:#0b1724dd;color:#fff;border-radius:11px;font-weight:800;font-size:13px;padding:11px 14px;min-width:46px}
+.photo-exit{position:absolute;top:14px;left:14px;border-radius:50%;width:44px;height:44px;padding:0;font-size:15px}
+.photo-tools{position:absolute;right:16px;bottom:16px;display:flex;align-items:center;gap:8px}
+.photo-shutter{background:linear-gradient(#f6a52d,#b95b17);border-color:#ffd88a;letter-spacing:.06em}
+.photo-hint{position:absolute;left:16px;bottom:18px;font-size:10px;color:#fff;background:#07131cbd;border:1px solid #ffffff30;border-radius:7px;padding:6px 9px}
+.photo-flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:16;transition:opacity .18s}
+.photo-flash.is-on{opacity:.85;transition:none}
+
+/* ---------- barn shop ---------- */
+.shop-panel{position:fixed;z-index:22;inset:0;display:grid;place-items:center;background:#04101a7a;padding:8px}
+.shop-panel[hidden]{display:none}
+.shop-card{width:min(560px,97vw);max-height:96%;display:flex;flex-direction:column;background:#101d29;color:#fff;border:1px solid #647482;border-radius:16px;padding:11px 13px;box-shadow:0 18px 60px #000b}
+.shop-head{display:flex;align-items:center;gap:10px}
+.shop-head h2{margin:0;font-size:15px;letter-spacing:.07em;flex:1}
+.shop-cash{font-size:12px;color:#ffd36d;font-weight:800;white-space:nowrap}
+.shop-close{background:#203548;color:#fff;border:1px solid #607789;border-radius:8px;padding:6px 11px;font-weight:800;font-size:13px;line-height:1.2}
+.shop-list{list-style:none;margin:9px 0 0;padding:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:6px}
+.shop-item{display:flex;align-items:center;gap:10px;padding:7px 10px;background:#172632;border:1px solid #405362;border-radius:11px}
+.shop-item.is-owned{border-color:#3f7a52;background:#16281f}
+.shop-info{flex:1;min-width:0}
+.shop-name{font-weight:800;font-size:13px}
+.shop-blurb{font-size:11px;color:#b9c6d1;line-height:1.25;margin-top:2px}
+.shop-buy{border:1px solid #ffcf70;border-radius:9px;background:linear-gradient(#f6a52d,#b95b17);color:#fff;font-weight:900;font-size:12px;padding:9px 11px;white-space:nowrap}
+.shop-buy[disabled]{background:#2a3945;border-color:#4a5b68;color:#93a2ae}
+.shop-owned{font-size:11px;font-weight:900;color:#8fe0a4;letter-spacing:.06em}
+.shop-section{margin:10px 0 2px;font-size:11px;letter-spacing:.12em;color:#9fb0bd;text-transform:uppercase}
+.shop-foot{margin:8px 0 0;font-size:11px;color:#9fb0bd;text-align:center;line-height:1.3}
+@media (orientation:landscape) and (max-height:440px){.shop-card{padding:6px 10px;max-height:99%}.shop-name{font-size:11px}.shop-blurb{display:none}.shop-item{padding:5px 8px}.shop-buy{padding:6px 9px;font-size:11px}.shop-list{gap:4px}.shop-section{margin:6px 0 1px;font-size:10px}.shop-head h2{font-size:13px}.shop-foot{font-size:10px;margin-top:5px}}
+html,body,#game-canvas{min-height:100%;overscroll-behavior:none;touch-action:none}
+body:fullscreen{width:100%;height:100%;background:#9bd2f4}
+#game-canvas{width:100vw;height:100dvh;height:100vh}
+#mobile-controls{height:100%;height:100dvh}
+@supports(padding:max(0px)){.mobile-controls{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<div class="loading" id="loading">
+  <h1>GOLDEN FIELD 3D</h1>
+  <div class="bar"><i id="loading-bar"></i></div>
+  <p id="loading-text">Starting the engine…</p>
+</div>
+
+<button class="mission-open" id="mission-open">▤ MISSIONS</button>
+
+<div class="hud-status">
+  <div class="hud-speed"><b id="hud-speed">0</b><span>km/h</span></div>
+  <div class="hud-fuel"><span>DIESEL</span><div class="hud-bar"><i id="hud-fuel-bar"></i></div><em id="hud-fuel-text">100%</em></div>
+  <div class="hud-field"><span>PLOUGHED</span><div class="hud-bar"><i id="hud-field-bar"></i></div><em id="hud-field-text">0%</em></div>
+  <div class="hud-load" id="hud-load" style="display:none">LOAD 0/6</div>
+  <div class="hud-plow" id="hud-plow">PLOUGH DOWN</div>
+</div>
+<div class="hud-goal" id="hud-goal" hidden><b id="hud-goal-step">GOAL 1/3</b><span id="hud-goal-text">Plough a strip</span><em id="hud-goal-progress">0/40</em></div>
+
+<div class="view-label" id="view-label">CHASE VIEW</div>
+<div class="compass" id="compass"><i id="compass-arrow">▲</i><span id="compass-distance">0 m</span></div>
+<button class="action-button" id="action-button" type="button">SHOP</button>
+<div class="status-toast" id="status-toast"></div>
+
+<div class="photo-bar" id="photo-bar">
+  <button class="photo-btn photo-exit" id="photo-exit" type="button" aria-label="Leave photo mode">✕</button>
+  <div class="photo-tools">
+    <button class="photo-btn" id="photo-zoom-out" type="button" aria-label="Zoom out">−</button>
+    <button class="photo-btn" id="photo-zoom-in" type="button" aria-label="Zoom in">+</button>
+    <button class="photo-btn photo-shutter" id="photo-shutter" type="button" aria-label="Capture photo">CAPTURE</button>
+  </div>
+  <div class="photo-hint">Drag to look · pinch or +/− to zoom</div>
+</div>
+
+<section id="mobile-controls" class="mobile-controls" aria-label="Vehicle controls">
+  <div class="control-top-left"><span class="control-badge">GOLDEN FIELD 3D</span></div>
+  <div class="control-top-right">
+    <span class="weather-badge" id="weather-badge" data-state="clear">CLEAR</span>
+    <span class="money-display">🟡 <b id="control-money">$ 25,680</b></span>
+    <button class="control-icon-button" id="sound-toggle" aria-label="Mute sound" title="Sound">🔊</button>
+    <button class="control-icon-button" id="time-toggle" aria-label="Switch to daylight" title="Time of day">🌙</button>
+    <button class="control-icon-button" id="camera-toggle" aria-label="Switch camera view" title="Switch camera">📷</button>
+    <button class="control-icon-button" id="photo-toggle" aria-label="Photo mode" title="Photo mode"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/></svg></button>
+    <button class="control-icon-button" id="fullscreen-toggle" aria-label="Enter fullscreen" title="Fullscreen">⛶</button>
+    <button class="control-icon-button" id="control-pause" aria-label="Pause">Ⅱ</button>
+  </div>
+  <div class="steering-zone"><div id="steering-wheel" class="steering-wheel" role="slider" aria-label="Steering" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0" tabindex="0"><div class="wheel-ring"></div><div class="wheel-spoke spoke-a"></div><div class="wheel-spoke spoke-b"></div><div class="wheel-spoke spoke-c"></div><div class="wheel-hub">🚜</div></div><span class="control-caption">STEER</span></div>
+  <div class="gear-stack" aria-label="Gear selector"><button id="gear-up" class="gear-arrow" aria-label="Next gear">▲</button><button id="gear-selector" class="gear-selector" aria-label="Selected gear">D</button><button id="gear-down" class="gear-arrow" aria-label="Previous gear">▼</button><span class="control-caption">GEAR</span></div>
+  <div class="pedal-zone"><button id="brake-pedal" class="pedal brake-pedal" aria-label="Hold to brake"><span>▥</span><b>BRAKE</b></button><button id="throttle-pedal" class="pedal throttle-pedal" aria-label="Hold to accelerate"><span>⚡</span><b>THROTTLE</b></button></div>
+  <div class="aux-controls"><button id="clutch-button" class="aux-button">CLUTCH</button><button id="reverse-button" class="aux-button">REV</button><button id="plow-button" class="aux-button">PLOUGH</button></div>
+</section>
+
+<section class="mission-panel" id="mission-panel" role="dialog" aria-modal="true" aria-labelledby="mission-title" hidden>
+  <div class="mission-head"><h2 id="mission-title">▤ Missions</h2><button class="mission-close" id="mission-close" aria-label="Close missions">✕</button></div>
+  <p>Choose a farm job, complete the objective, and earn money.</p>
+  <div class="mission-tabs"><button class="active" data-mission-tab="available">Available</button><button data-mission-tab="active">Active</button><button data-mission-tab="completed">Completed</button></div>
+  <div id="mission-cards"></div><p class="mission-message" id="mission-message" aria-live="polite"></p>
+</section>
+
+<section class="shop-panel" id="shop-panel" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden>
+  <div class="shop-card">
+    <div class="shop-head"><h2 id="shop-title">BARN SHOP</h2><span class="shop-cash">Cash <b id="shop-cash">$0</b></span><button class="shop-close" id="shop-close" type="button" aria-label="Close shop">✕</button></div>
+    <ul class="shop-list" id="shop-list"></ul>
+    <h3 class="shop-section">Upgrades</h3>
+    <ul class="shop-list" id="shop-upgrades"></ul>
+    <p class="shop-foot">Equipment is sold here at the barn. Drive back to the field with it.</p>
+  </div>
+</section>
+
+<script type="module" src="./src/demo.js"></script>
+<script>
+(() => {
+  const btn = document.getElementById('fullscreen-toggle');
+  if (!btn) return;
+  // In the Android app the activity is already immersive fullscreen.
+  if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) { btn.style.display = 'none'; return; }
+  const sync = () => { const active = !!document.fullscreenElement; btn.title = active ? 'Exit fullscreen' : 'Enter fullscreen'; btn.setAttribute('aria-label', btn.title); };
+  btn.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+      else alert('This browser does not support fullscreen mode. Open the game in Chrome and use Add to Home screen for a more immersive view.');
+      if (screen.orientation && screen.orientation.lock && document.fullscreenElement) { try { await screen.orientation.lock('landscape'); } catch (_) {} }
+    } catch (e) { alert('Fullscreen is blocked by this browser. Try opening the game in Chrome or adding it to your home screen.'); }
+    sync();
+  });
+  document.addEventListener('fullscreenchange', sync); sync();
+})();
+</script>
+</body>
+</html>
